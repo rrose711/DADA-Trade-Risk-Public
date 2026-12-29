@@ -1,0 +1,12 @@
+{
+  "name": "dada-course-public-review",
+  "private": true,
+  "version": "4.1.0-public",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build-public.cjs",
+    "test": "node --test tests/*.test.cjs"
+  }
+}

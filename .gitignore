@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+*.xml
+*.dta
+*.sqlite
+*.db
+*.log
+node_modules/
+backend-original/**/raw/
+backend-original/**/runtime/
+backend-original/**/private/
+backend-original/**/snapshots/
