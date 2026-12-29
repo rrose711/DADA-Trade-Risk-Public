@@ -1,27 +1,95 @@
-# DADA · P4.1 public source review
+# 达达 DADA｜全球企业出海风险自动更新平台（P4.1 公开源码审核版）
 
-This is a separate, explicitly scoped frontend and risk-model source release. The private archival course submission remains fixed at commit 678d37fdc2c03408cf8f03702e503308843861c4. This public source includes the original data-update implementation for code review, not the private operational data or credentials required to run it. It does not contain private archive copies, raw API responses, original data attachments, generated sample PDFs, or operational credentials. The public site does not run the live data collection/update backend.
+**[🌐 点击打开在线体验网站](https://rrose711.github.io/dada/)** · **[📦 公开源码仓库](https://github.com/rrose711/DADA-Trade-Risk-Public)**
 
-## Reproduce
+深圳大学《智能贸易》课程期末项目四（P4.1 / `DADA-v2.0`）
 
-Node.js 24+, no external packages required:
+---
+
+## 一、项目简介
+
+**从企业的真实出口结构出发，量化并解释多维出海风险。**
+
+企业录入出口市场、商品品类及对应业务占比后，平台基于 20 个主要出口市场的海运物流、地缘政治与贸易监管数据，实时计算企业风险暴露区间（基础环境分 `B` + 监管已确认附加 `A` + 待核增量 `U`），在 3D/2D 地图上呈现全球暴露分布，并一键生成可追溯至市场贡献、来源截止日与原文链接的七页结构化分析报告。
+
+> **公开范围说明**：本仓库为面向公开审核与在线复现的脱敏源码版本，包含完整前端、量化计算内核、报告生成逻辑及自动更新后端源码；原始全量抓包数据、API 凭据及私有运行日志保存在受控私有归档库中。公网体验站加载经核验的静态课程快照，不宣称已在云端部署实时自动采集任务。
+
+---
+
+## 二、两分钟评阅指引
+
+1. **在线体验**：直接访问 [https://rrose711.github.io/dada/](https://rrose711.github.io/dada/)（无需登录，支持电脑与手机访问）。
+2. **交互验证**：切换顶部「经营监测」，一键加载内置模拟企业，调整出口市场或业务占比，观察综合风险区间与各市场贡献的实时变化，点击「分析报告」生成七页可打印 PDF 报告。
+3. **地图探索**：使用 3D 地球 / 2D 平面切换及 5 个风险图层（环境波动 / 贸易监管 / 海运物流 / 地缘政治 / 企业暴露）横向对比 20 个市场。
+
+### 课程核心要求与源码对照索引
+
+| 课程考核维度 | 对应代码与说明文档 | 说明 |
+|---|---|---|
+| **自动更新数据库与调度** | [后端审核说明](BACKEND_REVIEW.md) · [`backend-original/`](backend-original/) | WTO/PortWatch/GPR 采集、增量去重、哈希验签与失败保留旧版源码 |
+| **风险量化模型（DADA-v2.0）** | [指标口径说明](MODEL.md) · [`src/core/engine.js`](src/core/engine.js) | 物流与地缘 `2:1` 合成环境基准分，监管单列四档附加（上限 25）与待核区间 |
+| **可视化地图与交互界面** | [`src/ui/`](src/ui/) | 3D/2D 空间地图、5 图层切换、企业组合录入与响应式经营看板 |
+| **结构化文本报告生成** | [`src/report/`](src/report/) | 七页 A4 矢量图表与动态解读文本生成逻辑、审计附录 |
+| **数据来源与许可说明** | [数据署名与第三方声明](THIRD_PARTY_NOTICES.txt) | 来源机构、数据截止期、派生口径及前端开源库许可 |
+| **AI 使用规范说明** | [AI 使用说明](AI_USAGE.md) | 团队自主设计边界、AI 辅助环节及运行期机制说明 |
+
+---
+
+## 三、目录结构
+
+```text
+DADA-Trade-Risk-Public/
+├── index.html                  # 编译生成的独立单文件网页成品（对应线上演示站）
+├── build-public.cjs            # 离线一键复现构建脚本（零外部 npm 依赖）
+├── package.json                # 构建与回归测试命令入口（Node.js 24+）
+├── src/
+│   ├── core/engine.js          # DADA-v2.0 风险量化与区间汇总计算内核
+│   ├── ui/                     # 3D/2D 地图渲染、交互控制器与暗色驾驶舱样式
+│   └── report/                 # 报告视图模型、SVG 矢量图表与七页 A4 排版引擎
+├── data/
+│   ├── public-snapshot.json    # 脱敏公开派生快照（月度截至 2026-11，WTO 截至 2026-12-27）
+│   └── public-context.json     # 公开批次哈希校验与上期对比基线
+├── backend-original/           # 原始官方数据源采集、定时调度与周发布门禁源码（供审核）
+├── tests/                      # 数值回归、边界校验与可复现构建测试（12 项）
+├── vendor/                     # D3 / TopoJSON 前端库及其原始 LICENSE 声明
+├── MODEL.md                    # 风险指标定义、计算复算步骤与边界说明
+├── BACKEND_REVIEW.md           # 自动更新后端架构与离线复现边界说明
+├── THIRD_PARTY_NOTICES.txt     # 数据来源署名、使用边界与第三方组件许可
+└── AI_USAGE.md                 # 课程 AI 使用说明
 ```
+
+---
+
+## 四、本地复现与测试方法
+
+环境要求：**Node.js 24+**（无需安装任何外部 npm 包，无需配置 API 密钥）：
+
+```bash
+# 1. 从源码逐字节重新构建独立站点 index.html
 npm run build
+
+# 2. 运行核心数值、模型边界与构建一致性测试（12/12 通过）
 npm test
 ```
-Open generated `index.html` in a modern browser. Built-in inputs are simulated; clicking the report creates printable HTML locally.
 
-- `src/core/engine.js`: model and risk interval evaluation
-- `src/ui/`: map, interaction, layout
-- `src/report/`: report model, charts, printable report
-- `data/public-snapshot.json`: reviewed static public derivative; source period 2026-11 / WTO through 2026-12-27, batch 20261228033003503-3056
-- `data/public-context.json`: public SHA-256 and prior derived score comparison only
-- `tests/`: selected public data, numerical regression and reproducible build checks
-- [Data attribution and third-party notices](THIRD_PARTY_NOTICES.txt), [AI use disclosure](AI_USAGE.md)
+构建完成后，直接用 Chrome / Edge 打开根目录的 `index.html` 即可在本地离线完整体验；点击「分析报告」即可在浏览器端本地生成可打印的七页风险报告。
 
-The public derivative omits unused port totals and WTO source scope text; titles are paraphrased. All retained numerical model fields match the private source snapshot. No claim of deployed automatic updates.
+---
 
-## Live demonstration and original updater code
+## 五、数据来源与合规边界
 
-- Public interaction: https://rrose711.github.io/dada/
-- [Original data-update implementation and reproduction limits](BACKEND_REVIEW.md). Review all actual official-source collectors, scheduler, staged publication and failure-retention code in `backend-original/`. The full upstream corpus is not redistributed; the public website uses a fixed audited data snapshot.
+当前公开快照对应核验批次 `20261228033003503-3056`（月度数据截至 `2026-11`，WTO 通报截至 `2026-12-27`）：
+
+| 风险维度 | 官方/学术数据来源 | 更新检查机制（本地后端） | 解释与免责边界 |
+|---|---|---|---|
+| **贸易监管** | 世界贸易组织 WTO ePing（SPS & TBT Platform） | 每日检查增量与修订，按文件/事件去重 | 公开通报不代表全部现行法规，证据不足保留“待核”区间 |
+| **海运物流** | 国际货币基金组织 IMF PortWatch（Daily Ports Data） | 每 7 天检查刷新，按代表港汇总同比与历史偏离 | 港口靠泊与吞吐估算信号不直接等同企业订单延误 |
+| **地缘政治** | Caldara & Iacoviello 国别地缘政治风险指数（GPR，CC BY） | 每 7 天检查刷新，相对各市场自身历史基线衡量 | 新闻关注度指标不能直接换算为企业损失概率 |
+
+- **免责声明**：本平台全部模型评分、区间与模拟企业案例均为课程研究与风险线索提示工具，非来源机构官方评级，**不构成任何法律、合规、税务或投资建议**。详细授权与第三方声明见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。
+
+---
+
+## 六、AI 使用说明
+
+本项目依据课程《AI 使用规范》在资料整理、工程编码、测试验证与文档润色环节合规使用 AI 辅助工具；核心问题界定、模型口径与产品决策均由团队自主把控并逐项验证。详见 [AI_USAGE.md](AI_USAGE.md)。
