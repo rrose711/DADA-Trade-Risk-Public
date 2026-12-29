@@ -38,7 +38,6 @@
     noticeIso: '',
     noticeHs: '',
     noticeScope: 'all',
-    noticeMode: 'news',
     portfolio: null,
     company: '',
     sample: false,
@@ -1000,8 +999,6 @@
         <label>范围<select id="nt-scope">${optionsHtml([['all', '全部业务范围'], ...(state.portfolio ? [['own', '仅看当前经营业务']] : [])], state.noticeScope)}</select></label>
       </div>
       <div class="actions38">
-        <button type="button" data-nmode="news" aria-pressed="${state.noticeMode === 'news'}">近 30 日行业资讯</button>
-        <button type="button" data-nmode="evidence" aria-pressed="${state.noticeMode === 'evidence'}">P4.1 监管证据库</button>
         <button type="button" id="nt-clear">清除筛选</button>
       </div>
       <div id="nt-body"></div>`)
@@ -1011,85 +1008,63 @@
     const scopeSel = panelContent.querySelector('#nt-scope')
     const body = panelContent.querySelector('#nt-body')
 
+    const cells = data.markets.flatMap(m => core.evaluateMarket(data, m.iso).products)
+    const pending = cells.filter(p => p.open && p.hi > p.lo).length
+
     function renderNotices() {
       state.noticeIso = isoSel.value
       state.noticeHs = hsSel.value
       state.noticeScope = scopeSel.value
-      panelContent.querySelectorAll('[data-nmode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.nmode === state.noticeMode)))
 
       const baseItems = state.noticeScope === 'own' && state.portfolio ? state.portfolio.r.items : data.standard
       const filteredItems = baseItems.filter(x => (!state.noticeIso || x.iso === state.noticeIso) && (!state.noticeHs || x.hs === state.noticeHs))
-      const sig = core.extractRegulatorySignals(data, filteredItems)
-
-      if (state.noticeMode === 'news') {
-        const endMs = Date.parse(data.through.wto + 'T00:00:00Z')
-        const startMs = endMs - 29 * 86400000
-        const scopeHsSet = new Set(filteredItems.map(x => x.hs))
-        const ownItems = state.portfolio ? state.portfolio.r.items : []
-        const list = (data.news || []).filter(n => {
-          const dMs = Date.parse(n.date + 'T00:00:00Z')
-          if (!safeWto(n.source) || !num(dMs) || dMs > endMs || dMs < startMs) return false
-          if (state.noticeIso && !(n.markets || []).includes(state.noticeIso)) return false
-          if (state.noticeHs && !(n.matches || []).some(m => m.hs === state.noticeHs)) return false
-          if (state.noticeScope === 'own' && state.portfolio) {
-            return (n.matches || []).some(m => scopeHsSet.has(m.hs))
-          }
-          return true
-        })
-        const uniqEv = new Set(list.map(n => n.event || n.id)).size
-        body.innerHTML = `<div class="context38">${list.length} 份文件 · ${uniqEv} 个事件。资讯含已排除的近似商品，通报日期不等于生效日期；行业资讯不直接参与企业评分。</div>` +
-          (list.map(n => {
-            const cap = Object.prototype.hasOwnProperty.call(caps, n.id) ? caps[n.id] : null
-            const marketsText = (n.markets || []).map(id => market(id) ? market(id).name : id).join('、')
-            const relevantMatches = state.noticeHs
-              ? (n.matches || []).filter(m => m.hs === state.noticeHs)
-              : state.noticeScope === 'own' && state.portfolio
-                ? (n.matches || []).filter(m => scopeHsSet.has(m.hs))
-                : (n.matches || [])
-            const hsList = [...new Set(relevantMatches.map(m => m.hs))]
-            const hsText = hsList.map(h => `${GOODS_SHORT[h] || h} (${h})`).join(' / ')
-            const {reason,allExcluded} = reportModel.noticeScope(n.markets || [], relevantMatches, ownItems)
-            const statusText = allExcluded || reason === 'excluded' ? '相关品类已排除适用，不纳入企业暴露'
-              : !state.portfolio ? '同品类公开行业资讯（不直接参与评分，请按原文核对范围）'
-              : reason === 'candidate' ? '匹配当前经营市场与品类（需按原文核对具体型号与生效日）'
-              : reason === 'other-product' ? '涉及经营市场，但该市场未填报文件所涉品类'
-              : reason === 'no-market' ? '行业观察，当前企业未填报该市场经营业务'
-              : '文件涉及市场待核'
-            return `<div class="notice-row">
-              <header><strong>${esc(n.symbol)}</strong><span>${esc(n.date)}</span><span>${esc(marketsText)}</span></header>
-              <h3>${esc(cap?.[1] || n.title)}</h3>
-              <p>${esc(hsText)}</p>
-              <div class="status38">${esc(statusText)}</div>
-              ${cap?.[2] ? `<p>${esc(cap[2])}${cap[3] ? ' ' + esc(cap[3]) : ''}</p>` : ''}
-              ${n.scope ? `<p>原文范围：${esc(n.scope)}</p>` : ''}
-              ${n.officialHs?.length ? `<p>原文 HS：${esc(n.officialHs.join('、'))}</p>` : ''}
-              ${link(n.source)}
-            </div>`
-          }).join('') || '<p class="empty">当前筛选条件下近 30 日无公开 WTO 行业资讯。</p>')
-      } else {
-        const sections = [
-          ['confirmed', '已确认近期 / 在途义务'],
-          ['pending', '适用待核（保留上浮区间）'],
-          ['stock', '存量参考'],
-          ['drafts', '前瞻草案（不直接加分）']
-        ]
-        body.innerHTML = `<div class="context38">按 P4.1 四层证据口径展示当前筛选范围（共 ${filteredItems.length} 个市场×商品单元）。</div>` +
-          sections.map(([k, heading]) => {
-            const rows = sig[k]
-            return `<div class="modal-block"><h3>${heading}（${rows.length}）</h3>` +
-              (rows.length ? rows.map(e => `<div class="notice-row">
-                <header><strong>${esc(e.lines.map(id => { const [i, h] = id.split('/'); return (market(i)?.name || i) + ' ' + (GOODS_SHORT[h] || h) }).join('、'))}</strong><span>${esc(e.date || '')}</span></header>
-                <p>${esc(e.title || e.reason || e.eventId)}</p>
-                ${link(e.source)}
-              </div>`).join('') : '<p class="empty">本包无对应记录。</p>') + '</div>'
-          }).join('')
-      }
+      const endMs = Date.parse(data.through.wto + 'T00:00:00Z')
+      const startMs = endMs - 29 * 86400000
+      const scopeHsSet = new Set(filteredItems.map(x => x.hs))
+      const ownItems = state.portfolio ? state.portfolio.r.items : []
+      const list = (data.news || []).filter(n => {
+        const dMs = Date.parse(n.date + 'T00:00:00Z')
+        if (!safeWto(n.source) || !num(dMs) || dMs > endMs || dMs < startMs) return false
+        if (state.noticeIso && !(n.markets || []).includes(state.noticeIso)) return false
+        if (state.noticeHs && !(n.matches || []).some(m => m.hs === state.noticeHs)) return false
+        if (state.noticeScope === 'own' && state.portfolio) {
+          return (n.matches || []).some(m => scopeHsSet.has(m.hs))
+        }
+        return true
+      })
+      const uniqEv = new Set(list.map(n => n.event || n.id)).size
+      body.innerHTML = `<div class="context38">近 30 日行业资讯 · ${list.length} 份文件 · ${uniqEv} 个事件。资讯含已排除的近似商品，通报日期不等于生效日期；行业资讯不直接参与企业评分。当前 ${cells.length} 个市场×商品单元中有 ${pending} 个因资料待核保留上浮区间，录入对应业务后可在看板查看待核明细。</div>` +
+        (list.map(n => {
+          const cap = Object.prototype.hasOwnProperty.call(caps, n.id) ? caps[n.id] : null
+          const marketsText = (n.markets || []).map(id => market(id) ? market(id).name : id).join('、')
+          const relevantMatches = state.noticeHs
+            ? (n.matches || []).filter(m => m.hs === state.noticeHs)
+            : state.noticeScope === 'own' && state.portfolio
+              ? (n.matches || []).filter(m => scopeHsSet.has(m.hs))
+              : (n.matches || [])
+          const hsList = [...new Set(relevantMatches.map(m => m.hs))]
+          const hsText = hsList.map(h => `${GOODS_SHORT[h] || h} (${h})`).join(' / ')
+          const {reason,allExcluded} = reportModel.noticeScope(n.markets || [], relevantMatches, ownItems)
+          const statusText = allExcluded || reason === 'excluded' ? '相关品类已排除适用，不纳入企业暴露'
+            : !state.portfolio ? '同品类公开行业资讯（不直接参与评分，请按原文核对范围）'
+            : reason === 'candidate' ? '匹配当前经营市场与品类（需按原文核对具体型号与生效日）'
+            : reason === 'other-product' ? '涉及经营市场，但该市场未填报文件所涉品类'
+            : reason === 'no-market' ? '行业观察，当前企业未填报该市场经营业务'
+            : '文件涉及市场待核'
+          return `<div class="notice-row">
+            <header><strong>${esc(n.symbol)}</strong><span>${esc(n.date)}</span><span>${esc(marketsText)}</span></header>
+            <h3>${esc(cap?.[1] || n.title)}</h3>
+            <p>${esc(hsText)}</p>
+            <div class="status38">${esc(statusText)}</div>
+            ${cap?.[2] ? `<p>${esc(cap[2])}${cap[3] ? ' ' + esc(cap[3]) : ''}</p>` : ''}
+            ${n.scope ? `<p>原文范围：${esc(n.scope)}</p>` : ''}
+            ${n.officialHs?.length ? `<p>原文 HS：${esc(n.officialHs.join('、'))}</p>` : ''}
+            ${link(n.source)}
+          </div>`
+        }).join('') || '<p class="empty">当前筛选条件下近 30 日无公开 WTO 行业资讯。</p>')
     }
 
     isoSel.onchange = hsSel.onchange = scopeSel.onchange = renderNotices
-    panelContent.querySelectorAll('[data-nmode]').forEach(b => {
-      b.onclick = () => { state.noticeMode = b.dataset.nmode; renderNotices() }
-    })
     panelContent.querySelector('#nt-clear').onclick = () => {
       isoSel.value = ''
       hsSel.value = ''
@@ -1143,15 +1118,67 @@
       panelContent.querySelector('#rep-sample').onclick = () => { loadHaierSample(); showReport() }
       return
     }
-    const url = URL.createObjectURL(new Blob([riskDocument(state.portfolio)], {type:'text/html;charset=utf-8'}))
-    const opened = window.open('about:blank', '_blank')
-    if (opened) {
-      opened.opener = null
-      opened.location.replace(url)
-    } else {
-      openDrawer('报告窗口被拦截', '请允许浏览器弹窗后重试打开分析报告。', '')
+    const html = riskDocument(state.portfolio)
+    const inline = window.matchMedia('(max-width: 850px)').matches || /MicroMessenger/i.test(navigator.userAgent)
+    if (!inline) {
+      let opened
+      try {
+        opened = window.open('about:blank', '_blank')
+        if (opened) {
+          opened.opener = null
+          const url = URL.createObjectURL(new Blob([html], {type:'text/html;charset=utf-8'}))
+          setTimeout(() => URL.revokeObjectURL(url), 120000)
+          opened.location.replace(url)
+          return
+        }
+      } catch {
+        // Some embedded browsers throw on open or navigation instead of returning null.
+        opened?.close()
+      }
     }
-    setTimeout(() => URL.revokeObjectURL(url), 120000)
+    openReportReader(html)
+  }
+
+  function openReportReader(html) {
+    const reader = document.createElement('dialog')
+    reader.id = 'report-reader'
+    reader.setAttribute('aria-label', '分析报告')
+    reader.style.cssText = `position:fixed;inset:0;z-index:10000;margin:0;border:0;padding:0;
+      width:100%;height:100%;height:100dvh;max-width:none;max-height:none;overflow:hidden;
+      display:flex;flex-direction:column;background:var(--panel);color:var(--ink)`
+    reader.innerHTML = `
+      <div style="flex:none;display:flex;align-items:center;justify-content:space-between;
+        padding:env(safe-area-inset-top,0px) max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px));font-size:14px">
+        <button type="button" data-back style="min-height:48px">← 返回看板</button>
+        <button type="button" data-print disabled style="min-height:48px">打印 / 保存 PDF</button>
+      </div>
+      <iframe title="分析报告正文" style="flex:1 1 0;width:100%;height:0;min-height:0;border:0;background:white"></iframe>`
+    const frame = reader.querySelector('iframe')
+    const print = reader.querySelector('[data-print]')
+    const root = document.documentElement
+    const overflow = root.style.overflow
+    const back = reader.querySelector('[data-back]')
+    const close = () => {
+      root.style.overflow = overflow
+      reader.remove()
+    }
+    reader.onclose = close
+    back.onclick = () => typeof reader.close === 'function' ? reader.close() : close()
+    frame.onload = () => { print.disabled = !frame.contentDocument?.querySelector('article.report-doc') }
+    print.onclick = () => {
+      try {
+        frame.contentWindow.print()
+      } catch {
+        // Printing is unavailable in some WebViews. Leave the report open.
+      }
+    }
+    // Only the embedded copy has an external print button.
+    frame.srcdoc = html.replace('</head>', '<style>.print-btn{display:none!important}</style></head>')
+    document.body.append(reader)
+    if (typeof reader.showModal === 'function') reader.showModal()
+    else reader.setAttribute('open', '')
+    root.style.overflow = 'hidden'
+    back.focus({preventScroll:true})
   }
 
   // Searchbox live filtering + `/` keyboard shortcut
